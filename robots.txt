@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://axon-erp-5va3.onrender.com/sitemap.xml
