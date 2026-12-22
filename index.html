@@ -319,65 +319,106 @@ footer small{display:block;margin-top:14px;font-size:.88rem}
 </footer>
 
 <script>
-  /* The build fills in version, size and checksum by itself when it publishes this page. */
-  var AXON = {
-    apkUrl: "https://ashraf2073.github.io/axon---edge-of-operations/axon.apk",   /* the file sits next to this page; the build puts it there */
-    version: "1.0.0",
-    size: "43.1 MB",
-    sha256: "8a5e94ac26a116227712320e04ae6618045ee37adc86d33c24641f6139570bf4"
-  };
-
   (function () {
+    var FALLBACK = {
+      apkUrl: "https://ashraf2073.github.io/axon---edge-of-operations/axon.apk",
+      releasePage: "https://github.com/ashraf2073/Axon/releases/latest",
+      version: "1.0.0",
+      size: "43.1 MB",
+      sha256: "8a5e94ac26a116227712320e04ae6618045ee37adc86d33c24641f6139570bf4"
+    };
+
     var links = document.querySelectorAll("a.dl");
-    for (var i = 0; i < links.length; i++) {
-      if (!AXON.apkUrl) { continue; }
-      /* the buttons at the top go straight to the file; the install steps are right below */
-      links[i].href = AXON.apkUrl;
-      links[i].setAttribute("download", "axon.apk");
-    }
-    var meta = "Version " + AXON.version + " for Android 7 or newer." + (AXON.size ? " File size " + AXON.size + "." : "");
-    document.getElementById("meta").textContent = meta;
-    document.getElementById("fine").textContent = "Android app (APK), version " + AXON.version + ", for Android 7 or newer.";
-    if (AXON.sha256) {
-      document.getElementById("sumval").textContent = AXON.sha256;
-      document.getElementById("sum").hidden = false;
-    }
-  })();
-</script>
-  <script>
-  (async () => {
-    const btn = document.getElementById("download-btn");
-    const versionText = document.getElementById("version-text");
-    const fallbackUrl = "https://github.com/ashraf2073/Axon/releases/latest";
+    var metaEl = document.getElementById("meta");
+    var fineEl = document.getElementById("fine");
+    var sumBox = document.getElementById("sum");
+    var sumVal = document.getElementById("sumval");
 
-    if (btn && !btn.getAttribute("href")) btn.href = fallbackUrl;
+    function formatBytes(bytes) {
+      if (!bytes || typeof bytes !== "number") return "";
+      var mb = bytes / (1024 * 1024);
+      return mb >= 1 ? mb.toFixed(1) + " MB" : Math.round(bytes / 1024) + " KB";
+    }
 
-    try {
-      const res = await fetch("https://api.github.com/repos/ashraf2073/Axon/releases/latest", {
-        headers: { "Accept": "application/vnd.github+json" }
+    function applyState(opts) {
+      for (var i = 0; i < links.length; i++) {
+        links[i].href = opts.href;
+        if (opts.isDirectApk) {
+          links[i].setAttribute("download", opts.fileName || "axon.apk");
+        } else {
+          links[i].removeAttribute("download");
+        }
+      }
+      if (metaEl) metaEl.textContent = opts.meta;
+      if (fineEl) fineEl.textContent = opts.fine;
+      if (sumBox && sumVal) {
+        if (opts.sha256) {
+          sumVal.textContent = opts.sha256;
+          sumBox.hidden = false;
+        } else {
+          sumBox.hidden = true;
+        }
+      }
+    }
+
+    // Initial fallback while API loads
+    applyState({
+      href: FALLBACK.apkUrl,
+      isDirectApk: true,
+      fileName: "axon.apk",
+      meta: "Version " + FALLBACK.version + " for Android 7 or newer. File size " + FALLBACK.size + ".",
+      fine: "Android app (APK), version " + FALLBACK.version + ", for Android 7 or newer.",
+      sha256: FALLBACK.sha256
+    });
+
+    fetch("https://api.github.com/repos/ashraf2073/Axon/releases/latest", {
+      headers: { "Accept": "application/vnd.github+json" }
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (release) {
+        var label = (release.name || release.tag_name || "Latest").trim();
+        var assets = release.assets || [];
+        var apk = null;
+        for (var i = 0; i < assets.length; i++) {
+          if (assets[i].name && assets[i].name.toLowerCase().endsWith(".apk")) {
+            apk = assets[i];
+            break;
+          }
+        }
+
+        // Optional: if your release body contains "SHA-256: <64 hex chars>", show it
+        var body = release.body || "";
+        var match = body.match(/sha-?256[:\s`]*([a-f0-9]{64})/i);
+        var releaseSha = match ? match[1].toLowerCase() : "";
+
+        if (apk) {
+          var sizeStr = formatBytes(apk.size);
+          applyState({
+            href: apk.browser_download_url,
+            isDirectApk: true,
+            fileName: apk.name,
+            meta: label + " for Android 7 or newer." + (sizeStr ? " File size " + sizeStr + "." : ""),
+            fine: "Android app (APK), " + label + ", for Android 7 or newer.",
+            sha256: releaseSha
+          });
+        } else {
+          applyState({
+            href: release.html_url || FALLBACK.releasePage,
+            isDirectApk: false,
+            meta: label + " — no APK asset attached yet; opens GitHub release.",
+            fine: "Latest release: " + label + " (opens GitHub).",
+            sha256: releaseSha
+          });
+        }
+      })
+      .catch(function () {
+        // Keep initial fallback so the page still has a working download target
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const release = await res.json();
-      const label = (release.name || release.tag_name || "Latest").trim();
-      const apk = (release.assets || []).find(a => a.name.toLowerCase().endsWith(".apk"));
-
-      if (btn) {
-        btn.href = apk ? apk.browser_download_url : (release.html_url || fallbackUrl);
-        btn.textContent = `Download ${label}`;
-      }
-      if (versionText) {
-        versionText.textContent = apk
-          ? `Android app (APK), ${label}, for Android 7 or newer.`
-          : `Latest release: ${label} (no APK attached yet).`;
-      }
-    } catch {
-      if (btn) btn.href = fallbackUrl;
-      if (versionText) {
-        versionText.textContent = "Android app (APK) — open GitHub for latest release.";
-      }
-    }
   })();
 </script>
+
 </body>
 </html>
