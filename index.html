@@ -344,5 +344,40 @@ footer small{display:block;margin-top:14px;font-size:.88rem}
     }
   })();
 </script>
+  <script>
+  (async () => {
+    const btn = document.getElementById("download-btn");
+    const versionText = document.getElementById("version-text");
+    const fallbackUrl = "https://github.com/ashraf2073/Axon/releases/latest";
+
+    if (btn && !btn.getAttribute("href")) btn.href = fallbackUrl;
+
+    try {
+      const res = await fetch("https://api.github.com/repos/ashraf2073/Axon/releases/latest", {
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const release = await res.json();
+      const label = (release.name || release.tag_name || "Latest").trim();
+      const apk = (release.assets || []).find(a => a.name.toLowerCase().endsWith(".apk"));
+
+      if (btn) {
+        btn.href = apk ? apk.browser_download_url : (release.html_url || fallbackUrl);
+        btn.textContent = `Download ${label}`;
+      }
+      if (versionText) {
+        versionText.textContent = apk
+          ? `Android app (APK), ${label}, for Android 7 or newer.`
+          : `Latest release: ${label} (no APK attached yet).`;
+      }
+    } catch {
+      if (btn) btn.href = fallbackUrl;
+      if (versionText) {
+        versionText.textContent = "Android app (APK) — open GitHub for latest release.";
+      }
+    }
+  })();
+</script>
 </body>
 </html>
